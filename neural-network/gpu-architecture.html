@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GPU Architecture: Connecting Hardware Components with CUDA Concepts</title>
+  <meta name="description" content="A visual, intuitive guide to the NVIDIA A100 GPU architecture — streaming multiprocessors, CUDA cores, and the two layers of 3D thinking every CUDA programmer needs.">
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    .diagram-box {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 8px;
+      padding: 1rem;
+      margin: 1.5rem 0;
+      overflow-x: auto;
+      text-align: center;
+    }
+    .diagram-box svg { max-width: 100%; height: auto; }
+
+    .note-box {
+      border-left: 3px solid #7aa2f7;
+      background: rgba(122,162,247,0.08);
+      padding: 0.75rem 1rem;
+      margin: 1.25rem 0;
+      border-radius: 4px;
+    }
+    .warn-box {
+      border-left: 3px solid #f78c6c;
+      background: rgba(247,140,108,0.08);
+      padding: 0.75rem 1rem;
+      margin: 1.25rem 0;
+      border-radius: 4px;
+    }
+    .good-box {
+      border-left: 3px solid #9ece6a;
+      background: rgba(158,206,106,0.08);
+      padding: 0.75rem 1rem;
+      margin: 1.25rem 0;
+      border-radius: 4px;
+    }
+
+    .model-img-container {
+      margin: 1.5rem 0;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.10);
+      background: rgba(255,255,255,0.02);
+      text-align: center;
+    }
+    .model-img-container img {
+      width: 100%;
+      max-width: 780px;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+    .model-img-container .img-caption {
+      font-size: 0.85rem;
+      padding: 0.5rem 1rem;
+      opacity: 0.7;
+      font-style: italic;
+    }
+  </style>
+</head>
+
+<body>
+<div id="particles-js"></div>
+
+<div class="container">
+<main class="main-content">
+
+<header>
+<h1>GPU Architecture: Connecting Hardware Components with CUDA Concepts</h1>
+<nav>
+<a href="../index.html">Home</a>&nbsp;
+<a href="../topics.html">Blog Topics</a>&nbsp;
+<a href="../project.html">Projects</a>&nbsp;
+</nav>
+</header>
+
+<h2>Why Care About GPU Architecture?</h2>
+
+<p>
+In our daily life, we hear a lot about GPUs. I even see some people who use frameworks that utilize GPUs  efficiently, yet they think of the GPU as a black box: you give it something and the result appears. 
+To complete the Session 4 assignment in the <a href="https://alkhawarizmi-tour.org/event/call-for-online-hackathon/" target="_blank"
+    rel="noopener noreferrer">Al-Khawarizmi Tour 2026 Online HPC & AI Hackathon</a> I had to learn CUDA. As a physics student, I first needed the full picture of the GPU or "the system". Or at least the basic architecture. 
+    Below is a basic GPU diagram labeling its main components, such as the GPU chip, VRAM, and power connectors. 
+
+</p>
+<div class="model-img-container">
+  <img src="gpu-architecture-images/1793369813638.jpg.jpeg"
+       alt="GPU schematic diagram showing the GPU chip, VRAM, and power connectors">
+<div class="img-caption">
+  GPU schematic diagram.
+  <br>
+  Image generated using Google Gemini AI 3.0
+</div> 
+
+</div>
+
+
+
+<p>
+I'll use the NVIDIA A100, based on the Ampere architecture, as an example because it became an important accelerator for modern deep learning and high-performance computing.
+
+I'm not going to list cache sizes and bandwidth numbers.
+Instead, I want you to <b>see the architecture</b> — to understand
+the physical structure from the top level all the way down to the individual cores.
+</p>
+
+
+<h2>GPU Chip</h2>
+
+<p>
+When we hear about GPU, we hear some number about transistor. The presentor talks about this component, the GPU chip, which contains tens or hundreds of billions of transistors.
+This is where the GPU's computation takes place
+(This 'computation takes place" term will come again, remember that).
+A100 is the GPU name, where GA100 is the chip name, which was made in TSMC.
+Let's zoom in on the chip.</p> 
+<div class="model-img-container">
+  <img src="https://developer.download.nvidia.com/devblogs/ga100-full-gpu-128-sms.png"
+       alt="GA100 full GPU block diagram showing 128 Streaming Multiprocessors arranged in 8 GPCs">
+
+  <div class="img-caption">
+    The GA100 chip: 8 GPCs, each containing multiple TPCs, each containing Streaming Multiprocessors (SMs).
+    <br>
+    Image source:
+    <a href="https://developer.nvidia.com/blog/nvidia-ampere-architecture-in-depth/"
+       target="_blank" rel="noopener noreferrer">NVIDIA Developer Blog</a>
+  </div>
+</div>
+
+<p>
+ To organize computation and
+  data handling, GPU manufacturers arrange processing hardware in a hierarchy.
+
+  I want you to look at this image very carefully. I suggest opening it
+  in a new tab and zooming in to find the labels "GPC", "TPC", and "SM".
+</p>
+
+
+<p>Let me break down the hierarchy:</p>
+<div class="note-box">
+  <b>GPU → GPCs → TPCs → SMs → Processing Units</b><br><br>
+  <b>GPU</b> — the complete GPU chip<br>
+  <b>GPC</b> (Graphics Processing Cluster) — a major processing cluster<br>
+  <b>TPC</b> (Texture Processing Cluster) — contains two SMs in GA100<br>
+  <b>SM</b> (Streaming Multiprocessor) — schedules and executes thread blocks<br>
+  <b>Processing units</b> — include CUDA cores, Tensor Cores, and other execution units
+</div>
+
+
+<p>
+So the chip is hierarchical: big groups contain smaller groups, which contain even smaller groups.
+For now, focus on the Streaming Multiprocessor and leave the other components aside.
+Understanding how SMs are organized will help you write more efficient CUDA code.
+The full GA100 architecture supports up to 128 SMs. The NVIDIA A100, however, has 108 enabled SMs. </p>
+
+
+
+<h2>Inside One Streaming Multiprocessor</h2>
+
+<p>
+Each SM is the fundamental unit of computation.
+When your CUDA program runs, work gets assigned to SMs.
+Let's look inside one:
+</p>
+
+<div class="model-img-container">
+  <img src="https://developer-blogs.nvidia.com/wp-content/uploads/2021/guc/raD52-V3yZtQ3WzOE0Cvzvt8icgGHKXPpN2PS_5MMyZLJrVxgMtLN4r2S2kp5jYI9zrA2e0Y8vAfpZia669pbIog2U9ZKdJmQ8oSBjof6gc4IrhmorT2Rr-YopMlOf1aoU3tbn5Q.png"
+       alt="A100 Streaming Multiprocessor block diagram showing four processing blocks with CUDA cores and Tensor Cores">
+  <div class="img-caption">
+    Inside one A100 Streaming Multiprocessor: four processing blocks, each with its own scheduler, CUDA cores, and a Tensor Core.
+    <br>Image source: <a href="https://developer.nvidia.com/blog/nvidia-ampere-architecture-in-depth/" target="_blank" rel="noopener noreferrer">NVIDIA Developer Blog</a>
+  </div>
+</div>
+
+<p>
+Each processing block has:
+</p>
+
+<ul>
+  <li>Its own <b>warp scheduler</b> — decides which group of 32 threads runs next</li>
+  <li><b>CUDA cores</b> — the workhorses for standard math (FP32, INT32)</li>
+  <li>A <b>Tensor Core</b> — specialized hardware for matrix multiply-accumulate, the operation that dominates deep learning</li>
+  <li>Access to a <b>register file</b> — ultra-fast, private storage for each thread</li>
+</ul>
+
+<p>
+The SM contains an L1 cache and shared-memory subsystem. Shared memory provides a fast workspace that threads within the same thread block can use to exchange data and cooperate.
+</p>
+
+<hr>
+
+<h2>CUDA programming help: The Two Layers of 3D Thinking</h2>
+
+<p>
+Here is the part that trips people up when they start CUDA programming, and the part that, once you get it,
+everything clicks.
+
+Before looking at the CUDA code, let's connect the physical GPU components we just explored with the terms used in CUDA programming.
+</p>
+<ul>
+    <li><b>Thread:</b> The smallest unit of execution in a CUDA kernel. Threads execute instructions on processing units such as CUDA cores.</li>
+
+    <li><b>Warp:</b> A group of 32 threads that execute together. The warp scheduler inside an SM selects ready warps for execution.</li>
+
+    <li><b>Block (Thread Block):</b> A group of threads organized to cooperate and share resources such as shared memory. CUDA schedules each block onto an SM.</li>
+
+    <li><b>SM (Streaming Multiprocessor):</b> A physical processing unit inside the GPU. It executes the blocks assigned to it using its available processing units and warp schedulers.</li>
+
+    <li><b>Grid:</b> The complete collection of thread blocks launched by a CUDA kernel.</li>
+</ul>
+
+<p>
+Think of the relationship this way: the SM is the physical hardware, while blocks, threads, and warps describe how CUDA organizes and schedules computation on that hardware.
+A block is not an SM, and a thread is not a CUDA core.
+</p>
+
+<p>
+Now, when you write a CUDA kernel, you organize your work into two coordinate systems — both can have up to three dimensions.
+First, consider the following CUDA code:
+</p>
+
+<div class="code-block-container">
+<pre><code>dim3 grid(grid_x, grid_y, grid_z);
+dim3 threads(thread_x, thread_y, thread_z);
+
+kernel&lt;&lt;&lt;grid, threads&gt;&gt;&gt;(args);
+</code></pre>
+</div>
+
+<p>
+Here, we specify two launch parameters: the grid dimensions and the number of threads in each block.
+Let's understand what these two represent in the GPU.
+</p>
+
+
+<h3>First 3D: Where is my block inside the grid?</h3>
+
+<p>
+The first parameter, grid, specifies the dimensions of the grid of thread blocks .
+Suppose you specify <code>dim3 grid(3,2,3)</code>. This creates a grid containing 18 thread blocks. The GPU scheduler distributes these blocks across available SMs. An SM can execute multiple blocks, depending on available resources, while other blocks may wait for their turn.
+
+The grid coordinates identify a block within the grid, not its physical location on the GPU.</p>
+
+<div class="diagram-box">
+<svg viewBox="0 0 700 400" xmlns="http://www.w3.org/2000/svg">
+  <!-- Title -->
+  <text x="350" y="30" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">
+    First 3D: Grid of Blocks → assigned to SMs
+  </text>
+
+  <!-- 3D Grid of blocks — front face -->
+  <!-- Row 0 -->
+  <rect x="80" y="60" width="80" height="60" rx="6" fill="none" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="120" y="95" text-anchor="middle" font-size="11" fill="currentColor">Block(0,0,0)</text>
+
+  <rect x="170" y="60" width="80" height="60" rx="6" fill="none" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="210" y="95" text-anchor="middle" font-size="11" fill="currentColor">Block(1,0,0)</text>
+
+  <rect x="260" y="60" width="80" height="60" rx="6" fill="none" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="300" y="95" text-anchor="middle" font-size="11" fill="currentColor">Block(2,0,0)</text>
+
+  <!-- Row 1 -->
+  <rect x="80" y="130" width="80" height="60" rx="6" fill="none" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="120" y="165" text-anchor="middle" font-size="11" fill="currentColor">Block(0,1,0)</text>
+
+  <rect x="170" y="130" width="80" height="60" rx="6" fill="none" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="210" y="165" text-anchor="middle" font-size="11" fill="currentColor">Block(1,1,0)</text>
+
+  <rect x="260" y="130" width="80" height="60" rx="6" fill="none" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="300" y="165" text-anchor="middle" font-size="11" fill="currentColor">Block(2,1,0)</text>
+
+  <!-- Depth layer hint -->
+  <rect x="100" y="45" width="80" height="60" rx="6" fill="none" stroke="#7aa2f7" stroke-width="1" opacity="0.3"/>
+  <rect x="190" y="45" width="80" height="60" rx="6" fill="none" stroke="#7aa2f7" stroke-width="1" opacity="0.3"/>
+  <rect x="280" y="45" width="80" height="60" rx="6" fill="none" stroke="#7aa2f7" stroke-width="1" opacity="0.3"/>
+
+  <!-- Arrow -->
+  <defs>
+    <marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#7aa2f7"/>
+    </marker>
+  </defs>
+
+  <line x1="370" y1="120" x2="430" y2="120" stroke="#7aa2f7" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <text x="400" y="112" text-anchor="middle" font-size="10" fill="#7aa2f7">mapped to</text>
+
+  <!-- SMs -->
+  <rect x="450" y="55" width="70" height="40" rx="6" fill="rgba(122,162,247,0.15)" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="485" y="80" text-anchor="middle" font-size="11" fill="currentColor">SM 0</text>
+
+  <rect x="530" y="55" width="70" height="40" rx="6" fill="rgba(122,162,247,0.15)" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="565" y="80" text-anchor="middle" font-size="11" fill="currentColor">SM 1</text>
+
+  <rect x="610" y="55" width="70" height="40" rx="6" fill="rgba(122,162,247,0.15)" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="645" y="80" text-anchor="middle" font-size="11" fill="currentColor">SM 2</text>
+
+  <rect x="450" y="105" width="70" height="40" rx="6" fill="rgba(122,162,247,0.15)" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="485" y="130" text-anchor="middle" font-size="11" fill="currentColor">SM 3</text>
+
+  <rect x="530" y="105" width="70" height="40" rx="6" fill="rgba(122,162,247,0.15)" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="565" y="130" text-anchor="middle" font-size="11" fill="currentColor">SM 4</text>
+
+  <text x="645" y="130" text-anchor="middle" font-size="13" fill="currentColor">...</text>
+
+  <rect x="450" y="155" width="70" height="40" rx="6" fill="rgba(122,162,247,0.15)" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="485" y="180" text-anchor="middle" font-size="11" fill="currentColor">SM 105</text>
+
+  <rect x="530" y="155" width="70" height="40" rx="6" fill="rgba(122,162,247,0.15)" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="565" y="180" text-anchor="middle" font-size="11" fill="currentColor">SM 106</text>
+
+  <rect x="610" y="155" width="70" height="40" rx="6" fill="rgba(122,162,247,0.15)" stroke="#7aa2f7" stroke-width="1.5"/>
+  <text x="645" y="180" text-anchor="middle" font-size="11" fill="currentColor">SM 107</text>
+
+  <!-- Label -->
+  <text x="200" y="220" text-anchor="middle" font-size="12" fill="#7aa2f7">Grid (up to 3D)</text>
+  <text x="565" y="220" text-anchor="middle" font-size="12" fill="#7aa2f7">108 SMs on the A100</text>
+
+  <!-- Explanation -->
+  <text x="350" y="265" text-anchor="middle" font-size="13" fill="currentColor">
+    blockIdx.x, blockIdx.y, blockIdx.z → identifies a block's coordinates within the grid
+  </text>
+
+</svg>
+</div>
+
+<h3>Second 3D: Where is my thread inside that block?</h3>
+
+<p>
+Inside each block, you have <b>threads</b> — and this is another 3D coordinate space.
+Threads execute on the processing units inside an SM. The warp schedulers manage their execution in groups called warps. Thread coordinates identify a thread within its block. The SM's warp schedulers manage the execution of warps on the available processing units.
+</p>
+
+<div class="diagram-box">
+<svg viewBox="0 0 700 380" xmlns="http://www.w3.org/2000/svg">
+  <!-- Title -->
+  <text x="350" y="30" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">
+    Second 3D: Threads inside one Block → run on cores inside one SM
+  </text>
+
+  <!-- Block outline -->
+  <rect x="40" y="50" width="280" height="240" rx="10" fill="none" stroke="#f78c6c" stroke-width="2"/>
+  <text x="180" y="75" text-anchor="middle" font-size="13" font-weight="bold" fill="#f78c6c">One Block (e.g. 7×2×6 threads)</text>
+
+  <!-- Thread grid — front layer -->
+  <g fill="none" stroke="currentColor" stroke-width="0.8" opacity="0.7">
+    <!-- Row 0 -->
+    <rect x="60" y="90" width="30" height="24" rx="3"/>
+    <rect x="95" y="90" width="30" height="24" rx="3"/>
+    <rect x="130" y="90" width="30" height="24" rx="3"/>
+    <rect x="165" y="90" width="30" height="24" rx="3"/>
+    <rect x="200" y="90" width="30" height="24" rx="3"/>
+    <rect x="235" y="90" width="30" height="24" rx="3"/>
+    <rect x="270" y="90" width="30" height="24" rx="3"/>
+    <!-- Row 1 -->
+    <rect x="60" y="118" width="30" height="24" rx="3"/>
+    <rect x="95" y="118" width="30" height="24" rx="3"/>
+    <rect x="130" y="118" width="30" height="24" rx="3"/>
+    <rect x="165" y="118" width="30" height="24" rx="3"/>
+    <rect x="200" y="118" width="30" height="24" rx="3"/>
+    <rect x="235" y="118" width="30" height="24" rx="3"/>
+    <rect x="270" y="118" width="30" height="24" rx="3"/>
+    <!-- Row 2 -->
+    <rect x="60" y="146" width="30" height="24" rx="3"/>
+    <rect x="95" y="146" width="30" height="24" rx="3"/>
+    <rect x="130" y="146" width="30" height="24" rx="3"/>
+    <rect x="165" y="146" width="30" height="24" rx="3"/>
+    <rect x="200" y="146" width="30" height="24" rx="3"/>
+    <rect x="235" y="146" width="30" height="24" rx="3"/>
+    <rect x="270" y="146" width="30" height="24" rx="3"/>
+    <!-- Row 3 -->
+    <rect x="60" y="174" width="30" height="24" rx="3"/>
+    <rect x="95" y="174" width="30" height="24" rx="3"/>
+    <rect x="130" y="174" width="30" height="24" rx="3"/>
+    <rect x="165" y="174" width="30" height="24" rx="3"/>
+    <rect x="200" y="174" width="30" height="24" rx="3"/>
+    <rect x="235" y="174" width="30" height="24" rx="3"/>
+    <rect x="270" y="174" width="30" height="24" rx="3"/>
+    <!-- Row 4 -->
+    <rect x="60" y="202" width="30" height="24" rx="3"/>
+    <rect x="95" y="202" width="30" height="24" rx="3"/>
+    <rect x="130" y="202" width="30" height="24" rx="3"/>
+    <rect x="165" y="202" width="30" height="24" rx="3"/>
+    <rect x="200" y="202" width="30" height="24" rx="3"/>
+    <rect x="235" y="202" width="30" height="24" rx="3"/>
+    <rect x="270" y="202" width="30" height="24" rx="3"/>
+    <!-- Row 5 -->
+    <rect x="60" y="230" width="30" height="24" rx="3"/>
+    <rect x="95" y="230" width="30" height="24" rx="3"/>
+    <rect x="130" y="230" width="30" height="24" rx="3"/>
+    <rect x="165" y="230" width="30" height="24" rx="3"/>
+    <rect x="200" y="230" width="30" height="24" rx="3"/>
+    <rect x="235" y="230" width="30" height="24" rx="3"/>
+    <rect x="270" y="230" width="30" height="24" rx="3"/>
+  </g>
+
+  <!-- Depth hint — ghost layer -->
+  <g fill="none" stroke="currentColor" stroke-width="0.5" opacity="0.2">
+    <rect x="72" y="82" width="30" height="24" rx="3"/>
+    <rect x="107" y="82" width="30" height="24" rx="3"/>
+    <rect x="142" y="82" width="30" height="24" rx="3"/>
+    <rect x="177" y="82" width="30" height="24" rx="3"/>
+    <rect x="212" y="82" width="30" height="24" rx="3"/>
+    <rect x="247" y="82" width="30" height="24" rx="3"/>
+    <rect x="282" y="82" width="30" height="24" rx="3"/>
+  </g>
+
+  <text x="180" y="275" text-anchor="middle" font-size="11" fill="currentColor">
+    threadIdx.x, threadIdx.y, threadIdx.z
+  </text>
+
+  <!-- Arrow -->
+  <defs>
+    <marker id="arrowOrange" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#f78c6c"/>
+    </marker>
+  </defs>
+
+  <line x1="340" y1="170" x2="400" y2="170" stroke="#f78c6c" stroke-width="2" marker-end="url(#arrowOrange)"/>
+  <text x="370" y="158" text-anchor="middle" font-size="10" fill="#f78c6c">runs on</text>
+
+  <!-- SM internals -->
+  <rect x="420" y="50" width="250" height="240" rx="10" fill="none" stroke="#9ece6a" stroke-width="2"/>
+  <text x="545" y="75" text-anchor="middle" font-size="13" font-weight="bold" fill="#9ece6a">One SM</text>
+
+  <!-- Sub-partitions -->
+  <rect x="435" y="88" width="105" height="80" rx="6" fill="rgba(158,206,106,0.08)" stroke="#9ece6a" stroke-width="1"/>
+  <text x="487" y="105" text-anchor="middle" font-size="10" fill="currentColor">Sub-partition 0</text>
+  <text x="487" y="120" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">CUDA cores</text>
+  <text x="487" y="135" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">Tensor Core</text>
+  <text x="487" y="150" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">Warp Scheduler</text>
+
+  <rect x="550" y="88" width="105" height="80" rx="6" fill="rgba(158,206,106,0.08)" stroke="#9ece6a" stroke-width="1"/>
+  <text x="602" y="105" text-anchor="middle" font-size="10" fill="currentColor">Sub-partition 1</text>
+  <text x="602" y="120" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">CUDA cores</text>
+  <text x="602" y="135" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">Tensor Core</text>
+  <text x="602" y="150" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">Warp Scheduler</text>
+
+  <rect x="435" y="178" width="105" height="80" rx="6" fill="rgba(158,206,106,0.08)" stroke="#9ece6a" stroke-width="1"/>
+  <text x="487" y="195" text-anchor="middle" font-size="10" fill="currentColor">Sub-partition 2</text>
+  <text x="487" y="210" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">CUDA cores</text>
+  <text x="487" y="225" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">Tensor Core</text>
+  <text x="487" y="240" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">Warp Scheduler</text>
+
+  <rect x="550" y="178" width="105" height="80" rx="6" fill="rgba(158,206,106,0.08)" stroke="#9ece6a" stroke-width="1"/>
+  <text x="602" y="195" text-anchor="middle" font-size="10" fill="currentColor">Sub-partition 3</text>
+  <text x="602" y="210" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">CUDA cores</text>
+  <text x="602" y="225" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">Tensor Core</text>
+  <text x="602" y="240" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">Warp Scheduler</text>
+
+  <text x="545" y="278" text-anchor="middle" font-size="11" fill="#9ece6a">Shared Memory / L1 Cache</text>
+
+  <!-- Bottom summary -->
+  <rect x="80" y="310" width="540" height="50" rx="8" fill="rgba(247,140,108,0.05)" stroke="rgba(247,140,108,0.2)" stroke-width="1"/>
+  <text x="350" y="335" text-anchor="middle" font-size="12" fill="currentColor">
+    Each thread knows its position via threadIdx.  </text>
+  <text x="350" y="352" text-anchor="middle" font-size="12" fill="currentColor">
+    Threads in the same block share the SM's shared memory and can cooperate.
+  </text>
+</svg>
+</div>
+
+<div class="warn-box">
+<b>The key insight:</b>
+When you write CUDA code, you are thinking in 3D <em>two times</em>.
+First, you define a 3D grid of blocks — each block gets mapped to an SM on the chip.
+Then, inside each block, you define a 3D arrangement of threads. These threads are grouped into warps, and the SM's warp schedulers manage their execution on the available processing units.Your kernel's global thread ID is a combination of both.
+That's why CUDA gives you <code>blockIdx</code> (which block am I?) and <code>threadIdx</code> (which thread inside that block am I?).
+</div>
+
+<hr>
+
+<h2>Putting Both Layers Together</h2>
+
+<p>
+Here is the complete picture — both levels of the hierarchy in one view:
+</p>
+
+<div class="diagram-box">
+<svg viewBox="0 0 780 520" xmlns="http://www.w3.org/2000/svg">
+  <!-- Title -->
+  <text x="390" y="28" text-anchor="middle" font-size="16" font-weight="bold" fill="currentColor">
+    The Complete Two-Level Mapping
+  </text>
+
+  <!-- ====== Level 1: GPU Chip ====== -->
+  <rect x="20" y="45" width="740" height="200" rx="12" fill="none" stroke="#7aa2f7" stroke-width="2.5" stroke-dasharray="8,4"/>
+  <text x="390" y="68" text-anchor="middle" font-size="14" font-weight="bold" fill="#7aa2f7">
+    Level 1: The A100 GPU (108 SMs)
+  </text>
+
+  <!-- SMs as small boxes -->
+  <g fill="rgba(122,162,247,0.1)" stroke="#7aa2f7" stroke-width="1.2">
+    <rect x="40"  y="80" width="80" height="65" rx="5"/>
+    <rect x="130" y="80" width="80" height="65" rx="5"/>
+    <rect x="220" y="80" width="80" height="65" rx="5"/>
+    <rect x="310" y="80" width="80" height="65" rx="5"/>
+    <rect x="400" y="80" width="80" height="65" rx="5"/>
+    <rect x="490" y="80" width="80" height="65" rx="5"/>
+    <rect x="580" y="80" width="80" height="65" rx="5"/>
+    <rect x="670" y="80" width="80" height="65" rx="5"/>
+  </g>
+  <g font-size="10" fill="currentColor" text-anchor="middle">
+    <text x="80"  y="118">SM 0</text>
+    <text x="170" y="118">SM 1</text>
+    <text x="260" y="118">SM 2</text>
+    <text x="350" y="118">SM 3</text>
+    <text x="440" y="118">SM 4</text>
+    <text x="530" y="118">SM 5</text>
+    <text x="620" y="118">SM 6</text>
+    <text x="710" y="118">SM 7</text>
+  </g>
+  <!-- dots for more SMs -->
+  <g font-size="10" fill="currentColor" text-anchor="middle">
+    <text x="80"  y="175">SM 8</text>
+    <text x="170" y="175">SM 9</text>
+    <text x="260" y="175">...</text>
+    <text x="350" y="175">...</text>
+    <text x="440" y="175">...</text>
+    <text x="530" y="175">...</text>
+    <text x="620" y="175">SM 106</text>
+    <text x="710" y="175">SM 107</text>
+  </g>
+  <g fill="rgba(122,162,247,0.1)" stroke="#7aa2f7" stroke-width="1.2">
+    <rect x="40"  y="155" width="80" height="40" rx="5"/>
+    <rect x="130" y="155" width="80" height="40" rx="5"/>
+    <rect x="220" y="155" width="80" height="40" rx="5"/>
+    <rect x="310" y="155" width="80" height="40" rx="5"/>
+    <rect x="400" y="155" width="80" height="40" rx="5"/>
+    <rect x="490" y="155" width="80" height="40" rx="5"/>
+    <rect x="580" y="155" width="80" height="40" rx="5"/>
+    <rect x="670" y="155" width="80" height="40" rx="5"/>
+  </g>
+
+  <text x="390" y="225" text-anchor="middle" font-size="11" fill="#7aa2f7">
+    ← blockIdx identifies a block within the grid →
+  </text>
+
+  <!-- Arrow down to Level 2 -->
+  <defs>
+    <marker id="arrowGreen" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#9ece6a"/>
+    </marker>
+  </defs>
+  <line x1="80" y1="145" x2="80" y2="290" stroke="#9ece6a" stroke-width="2" marker-end="url(#arrowGreen)" stroke-dasharray="5,3"/>
+  <text x="95" y="270" font-size="10" fill="#9ece6a">zoom in</text>
+
+  <!-- ====== Level 2: Inside one SM ====== -->
+  <rect x="20" y="295" width="740" height="200" rx="12" fill="none" stroke="#9ece6a" stroke-width="2.5" stroke-dasharray="8,4"/>
+  <text x="390" y="318" text-anchor="middle" font-size="14" font-weight="bold" fill="#9ece6a">
+    Level 2: Inside SM 0 — Threads on Cores
+  </text>
+
+  <!-- 4 sub-partitions -->
+  <rect x="45"  y="332" width="155" height="110" rx="6" fill="rgba(158,206,106,0.06)" stroke="#9ece6a" stroke-width="1"/>
+  <rect x="215" y="332" width="155" height="110" rx="6" fill="rgba(158,206,106,0.06)" stroke="#9ece6a" stroke-width="1"/>
+  <rect x="385" y="332" width="155" height="110" rx="6" fill="rgba(158,206,106,0.06)" stroke="#9ece6a" stroke-width="1"/>
+  <rect x="555" y="332" width="155" height="110" rx="6" fill="rgba(158,206,106,0.06)" stroke="#9ece6a" stroke-width="1"/>
+
+  <g font-size="10" fill="currentColor" text-anchor="middle">
+    <text x="122" y="350">Sub-partition 0</text>
+    <text x="292" y="350">Sub-partition 1</text>
+    <text x="462" y="350">Sub-partition 2</text>
+    <text x="632" y="350">Sub-partition 3</text>
+  </g>
+
+  <!-- Tiny core dots in each sub-partition -->
+  <g fill="#9ece6a" opacity="0.6">
+    <!-- sub 0 -->
+    <circle cx="65"  cy="375" r="4"/> <circle cx="80"  cy="375" r="4"/> <circle cx="95"  cy="375" r="4"/> <circle cx="110" cy="375" r="4"/>
+    <circle cx="125" cy="375" r="4"/> <circle cx="140" cy="375" r="4"/> <circle cx="155" cy="375" r="4"/> <circle cx="170" cy="375" r="4"/>
+    <circle cx="65"  cy="392" r="4"/> <circle cx="80"  cy="392" r="4"/> <circle cx="95"  cy="392" r="4"/> <circle cx="110" cy="392" r="4"/>
+    <circle cx="125" cy="392" r="4"/> <circle cx="140" cy="392" r="4"/> <circle cx="155" cy="392" r="4"/> <circle cx="170" cy="392" r="4"/>
+    <!-- sub 1 -->
+    <circle cx="235" cy="375" r="4"/> <circle cx="250" cy="375" r="4"/> <circle cx="265" cy="375" r="4"/> <circle cx="280" cy="375" r="4"/>
+    <circle cx="295" cy="375" r="4"/> <circle cx="310" cy="375" r="4"/> <circle cx="325" cy="375" r="4"/> <circle cx="340" cy="375" r="4"/>
+    <circle cx="235" cy="392" r="4"/> <circle cx="250" cy="392" r="4"/> <circle cx="265" cy="392" r="4"/> <circle cx="280" cy="392" r="4"/>
+    <circle cx="295" cy="392" r="4"/> <circle cx="310" cy="392" r="4"/> <circle cx="325" cy="392" r="4"/> <circle cx="340" cy="392" r="4"/>
+    <!-- sub 2 -->
+    <circle cx="405" cy="375" r="4"/> <circle cx="420" cy="375" r="4"/> <circle cx="435" cy="375" r="4"/> <circle cx="450" cy="375" r="4"/>
+    <circle cx="465" cy="375" r="4"/> <circle cx="480" cy="375" r="4"/> <circle cx="495" cy="375" r="4"/> <circle cx="510" cy="375" r="4"/>
+    <circle cx="405" cy="392" r="4"/> <circle cx="420" cy="392" r="4"/> <circle cx="435" cy="392" r="4"/> <circle cx="450" cy="392" r="4"/>
+    <circle cx="465" cy="392" r="4"/> <circle cx="480" cy="392" r="4"/> <circle cx="495" cy="392" r="4"/> <circle cx="510" cy="392" r="4"/>
+    <!-- sub 3 -->
+    <circle cx="575" cy="375" r="4"/> <circle cx="590" cy="375" r="4"/> <circle cx="605" cy="375" r="4"/> <circle cx="620" cy="375" r="4"/>
+    <circle cx="635" cy="375" r="4"/> <circle cx="650" cy="375" r="4"/> <circle cx="665" cy="375" r="4"/> <circle cx="680" cy="375" r="4"/>
+    <circle cx="575" cy="392" r="4"/> <circle cx="590" cy="392" r="4"/> <circle cx="605" cy="392" r="4"/> <circle cx="620" cy="392" r="4"/>
+    <circle cx="635" cy="392" r="4"/> <circle cx="650" cy="392" r="4"/> <circle cx="665" cy="392" r="4"/> <circle cx="680" cy="392" r="4"/>
+  </g>
+
+  <!-- Tensor core indicator -->
+  <g font-size="9" fill="#f78c6c" text-anchor="middle" opacity="0.8">
+    <text x="122" y="420">■ Tensor Core</text>
+    <text x="292" y="420">■ Tensor Core</text>
+    <text x="462" y="420">■ Tensor Core</text>
+    <text x="632" y="420">■ Tensor Core</text>
+  </g>
+
+  <!-- Shared memory bar -->
+  <rect x="45" y="448" width="665" height="22" rx="4" fill="rgba(122,162,247,0.1)" stroke="#7aa2f7" stroke-width="1"/>
+  <text x="377" y="463" text-anchor="middle" font-size="10" fill="#7aa2f7">Shared Memory / L1 Cache (shared by all threads in this SM)</text>
+
+  <text x="390" y="492" text-anchor="middle" font-size="11" fill="#9ece6a">
+    ← threadIdx identifies a thread within its block →
+  </text>
+</svg>
+</div>
+
+<div class="good-box">
+  <b>The postal analogy:</b><br>
+  <code>blockIdx</code> = your district address (which block in the grid)<br>
+  <code>threadIdx</code> = your house address within the district (which thread in the block)<br>
+  <code>globalThreadId</code> = your complete address within the overall thread arrangement
+</div>
+
+<hr>
+
+
+<div class="note-box">
+<b>For framework users:</b> You don't need to write CUDA kernels yourself.
+PyTorch and TensorFlow handle all of this internally. But knowing this architecture
+helps you understand <em>why</em> certain configurations are faster —
+Why batch size matters (it affects the workload and can influence the number of blocks launched), why mixed precision helps (Tensor Cores accelerate supported operations at reduced precision), 
+and why memory management is critical (data movement can become a performance bottleneck).
+</div>
+
+<hr>
+
+<h3>Further Reading</h3>
+<ul>
+  <li>
+    <a href="https://developer.nvidia.com/blog/nvidia-ampere-architecture-in-depth/" target="_blank"
+    rel="noopener noreferrer">NVIDIA Ampere Architecture In-Depth</a> — the official NVIDIA deep-dive blog post on A100.
+  </li>
+  <li>
+    <a href="https://docs.nvidia.com/cuda/cuda-c-programming-guide/" target="_blank"
+    rel="noopener noreferrer">CUDA C++ Programming Guide</a> — NVIDIA's reference for understanding grids, blocks, and threads.
+  </li>
+</ul>
+
+<hr>
+
+<footer>
+<p>Posted on: <b>October 30, 2026</b></p>
+</footer>
+
+</main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js"></script>
+<script src="../script.js"></script>
+
+</body>
+</html>
