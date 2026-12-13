@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PCM-QAR GUI: Personal Image Rating, Sorting, and Restoration</title>
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="stylesheet" href="../style.css">
+</head>
+
+<body>
+  <!-- Particles.js background -->
+  <div id="particles-js"></div>
+
+  <div class="container">
+    <main class="main-content">
+      <header>
+        <h1>PCM-QAR: Rating, Sorting, and Restoring Images</h1>
+        <nav>
+          <a href="../index.html">Home</a> 
+          <a href="../topics.html">Blog Topics</a> 
+        </nav>
+      </header>
+
+      <main>
+
+        <!-- ================= PART 1 ================= -->
+
+        <h2>Part 1: Why PCM-QAR and How It Works</h2>
+
+        <p>
+          When we take images, we do not take one or two images—we take like 500 to 600 images.
+          Then the tedious process of sorting good and bad images starts.
+        </p>
+
+        <p>
+          Manually opening hundreds of photos, judging sharpness or exposure one by one, and moving
+          files into separate folders takes hours. Worse, everyone has a slightly different idea of
+          what makes an image "good enough" to keep.
+        </p>
+
+        <p>
+          Here I present an individual choice-based image rating and automatic sorting of images into
+          good and bad, and later restoring the bad images via <b>PINN-based restoration</b> with
+          the <b>DeBCR</b> model—all through the <b>PCM-QAR GUI</b>.
+        </p>
+
+        <div class="image-container" style="display: flex; gap: 12px; flex-wrap: wrap; justify-content: center;">
+          <img src="pcm-qar-images/1.png" alt="PCM-QAR GUI screenshot 1" style="flex: 1 1 48%; max-width: 48%; height: auto;">
+          <img src="pcm-qar-images/2.png" alt="PCM-QAR GUI screenshot 2" style="flex: 1 1 48%; max-width: 48%; height: auto;">
+        </div>
+
+        <p>
+          Instead of forcing a fixed global score, PCM-QAR adapts to your taste in three stages:
+        </p>
+
+        <ol>
+          <li>
+            <b>Personal Calibration:</b> You rate a small batch of images (at least <b>9 images</b>)
+            according to your own preference. PCM-QAR learns custom weights across <b>9 image quality
+            metrics</b> and sets a cutoff threshold (default <code>7.0</code>).
+          </li>
+          <li>
+            <b>Automatic Sorting:</b> Once calibrated, you point the GUI at your folder of 500–600
+            images. It scores every image using your personal weights and automatically sorts them
+            into <b>good</b> and <b>bad</b> directories.
+          </li>
+          <li>
+            <b>PINN Restoration (DeBCR):</b> Bad images do not always have to be thrown away.
+            PCM-QAR can pass the rejected images through a Physics-Informed Neural Network (PINN)
+            pipeline using the <b>DeBCR</b> model (processing images in <code>128×128</code> tiles)
+            to restore lost detail.
+          </li>
+        </ol>
+
+        <!-- ================= PART 2 ================= -->
+
+        <hr>
+        <h2>Part 2: Dependencies</h2>
+
+        <p>
+          Before installing PCM-QAR, make sure you have the following tools installed on your system:
+        </p>
+
+        <ul>
+          <li>
+            <b><a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener">uv</a></b> – handles Python 3.10 and installs the tool in an isolated environment.
+          </li>
+          <li>
+            <b><a href="https://git-scm.com/downloads" target="_blank" rel="noopener">Git</a></b> – required so <code>uv</code> can pull the package directly from GitHub.
+          </li>
+        </ul>
+
+        <!-- ================= PART 3 ================= -->
+
+        <hr>
+        <h2>Part 3: Downloading and Running PCM-QAR GUI</h2>
+
+        <p>
+          PCM-QAR is installed directly from GitHub using a single command. Follow the steps for your
+          operating system below.
+        </p>
+
+        <h3>On Windows</h3>
+
+        <p>Open <b>PowerShell</b> or <b>Command Prompt</b> and install PCM-QAR with restoration support:</p>
+        <div class="code-block-container"><button class="copy-code-button" onclick="copyCode(this)">Copy</button><pre><code>uv tool install --python 3.10 "pcm-qar[restore] @ git+https://github.com/azam-alif/pcm-qar"</code></pre></div>
+
+        <p>Once installed, launch the GUI:</p>
+        <div class="code-block-container"><button class="copy-code-button" onclick="copyCode(this)">Copy</button><pre><code>pcm-qar-gui</code></pre></div>
+
+        <h3>On Linux</h3>
+
+        <p>
+          First, on Debian/Ubuntu-based distributions, install the Qt runtime libraries required by
+          PySide6 so the GUI window opens without <code>xcb</code> or OpenGL errors:
+        </p>
+        <div class="code-block-container"><button class="copy-code-button" onclick="copyCode(this)">Copy</button><pre><code>sudo apt update
+sudo apt install libxcb-cursor0 libegl1 libgl1</code></pre></div>
+
+        <p>Then install PCM-QAR with restoration support:</p>
+        <div class="code-block-container"><button class="copy-code-button" onclick="copyCode(this)">Copy</button><pre><code>uv tool install --python 3.10 "pcm-qar[restore] @ git+https://github.com/azam-alif/pcm-qar"</code></pre></div>
+
+        <p>Once installed, launch the GUI:</p>
+        <div class="code-block-container"><button class="copy-code-button" onclick="copyCode(this)">Copy</button><pre><code>pcm-qar-gui</code></pre></div>
+
+        <!-- ================= PART 4 ================= -->
+
+        <hr>
+        <h2>Part 4: Quick Workflow in the GUI</h2>
+
+        <p>
+          Once <code>pcm-qar-gui</code> opens, the workflow is straightforward:
+        </p>
+
+        <ol>
+          <li>
+            <b>Calibrate your preferences:</b> To get started quickly, there are <b>10 demo images</b>
+            in <code>pcm-qar/examples/demo/images</code> that you can load and rate for calibration
+            (minimum 9 images required). You can also import more of your own images there, select all
+            of them, and rate them manually based on your personal judgment to calibrate<code>weights.json</code>
+	    with your personal choice.
+          </li>
+          <li>
+            <b>Score and sort your batch:</b> Select the folder containing images and run
+            automatic sorting to separate them into <b>good</b> and <b>bad</b> folders.
+          </li>
+          <li>
+            <b>Restore bad images:</b> Tick the <b>Restore bad images</b> checkbox on the
+            <b>Assessment</b> tab to run DeBCR restoration on the bad folder and recover usable
+            images without manual retouching.
+          </li>
+        </ol>
+
+        <h3>Additional Help</h3>
+
+        <ul>
+          <li>
+            <a href="https://github.com/azam-alif/pcm-qar" target="_blank" rel="noopener">PCM-QAR on GitHub</a> – source code, CLI reference, and issue tracker.
+          </li>
+          <li>
+            You can also launch the GUI anytime via <code>pcm-qar gui</code> or verify your install
+	    with <b><code>pcm-qar check</code></b>.
+          </li>
+        </ul>
+
+        <hr>
+        <footer>
+          <p>Last updated on: <b>December 13, 2026</b></p>
+        </footer>
+
+      </main>
+    </main>
+  </div>
+
+  <!-- Scripts for particles.js -->
+  <script src="https://cdn.jsdelivr.net/particles.js/2.0.0/particles.min.js"></script>
+  <script src="../script.js"></script>
+</body>
+</html>
+
